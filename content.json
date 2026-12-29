@@ -1,4 +1,16 @@
 {
-  "hero": { "lead": "Tap any words", "underlined": "saved twice." },
-  "gallery": [ { "src": "uploads/gallery-test.jpg", "alt": "Test photo" } ]
+  "hero": {
+    "lead": "Tap any words",
+    "underlined": "saved twice."
+  },
+  "gallery": [
+    {
+      "src": "uploads/gallery-test.jpg",
+      "alt": "Test photo"
+    },
+    {
+      "src": "uploads/1798578418899-image.jpg",
+      "alt": "Photo added in the editor"
+    }
+  ]
 }
