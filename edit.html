@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex,nofollow" />
+<title>Blueprint editor sandbox · edit</title>
+<style>
+  :root { --ink:#1d2b25; --navy:#0b2545; --soft:#5B6F90; }
+  body { font: 17px/1.5 -apple-system, system-ui, sans-serif; margin: 0; background: #eef0e9; color: var(--ink); }
+  .bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px;
+    background: var(--navy); color: #fff; padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; }
+  .bar b { font-weight: 500; flex: 1; } #status { font-size: 14px; color: #A6BDDC; }
+  #publish { font: inherit; font-size: 16px; border: 0; border-radius: 10px; padding: 9px 16px;
+    background: #9CC4FF; color: var(--navy); font-weight: 600; } #publish:disabled { opacity: .45; }
+  main { max-width: 620px; margin: 0 auto; padding: 22px 20px 80px; }
+  h1 { font: 600 44px/1.08 Georgia, serif; margin: 10px 0 18px; }
+  .u { text-decoration: underline; text-decoration-color: #e07a5f; text-underline-offset: 6px; }
+  [contenteditable] { outline: 1.5px dashed #b6c3d8; outline-offset: 4px; border-radius: 4px; }
+  [contenteditable]:focus { outline: 2px solid #1f4e9c; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+  .grid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; display: block; }
+  .add { display: grid; place-items: center; aspect-ratio: 1; border: 1.5px dashed #1f4e9c; border-radius: 16px;
+    color: #1f4e9c; font-size: 17px; background: none; }
+  #signin { margin: 16px 0; min-height: 44px; } .note { color: var(--soft); font-size: 15px; }
+  #log { margin-top: 30px; background: #fff; border-radius: 12px; padding: 12px 14px; font: 12px/1.45 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; }
+</style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+<div class="bar"><b>Blueprint.</b><span id="status">Sign in to edit</span><button id="publish" disabled>Publish</button></div>
+<main>
+  <div id="signin"></div>
+  <h1><span id="lead"></span><br><span class="u" id="underlined"></span></h1>
+  <div class="grid" id="grid"></div>
+  <input type="file" id="file" accept="image/*" hidden />
+  <p class="note">Test page for the Blueprint editor. Nothing here is a real business.</p>
+  <div id="log"></div>
+</main>
+<script>
+const API = "https://blueprint-editor.blueprintwebsitedesign.workers.dev";
+const CLIENT_ID = "955512569351-bm34c7oe3u5gbd4au676jj8tim85rckq.apps.googleusercontent.com";
+const LIMITS = { lead: 30, underlined: 16 };
+const $ = id => document.getElementById(id);
+let content, token = null, newPhoto = null, dirty = false;
+const logLines = [];
+const log = s => { logLines.push(new Date().toLocaleTimeString() + "  " + s); $("log").textContent = logLines.join("\n"); };
+const status = s => $("status").textContent = s;
+
+async function load() {
+  content = await (await fetch("content.json?t=" + Date.now(), { cache: "no-store" })).json();
+  $("lead").textContent = content.hero.lead;
+  $("underlined").textContent = content.hero.underlined;
+  drawGrid();
+}
+function drawGrid() {
+  $("grid").innerHTML = "";
+  for (const p of content.gallery) {
+    const img = new Image(); img.src = p.src + "?t=" + Date.now(); img.alt = p.alt; $("grid").append(img);
+  }
+  if (newPhoto) { const img = new Image(); img.src = URL.createObjectURL(newPhoto.blob); $("grid").append(img); }
+  if (token && !newPhoto) {
+    const b = document.createElement("button"); b.className = "add"; b.textContent = "+ Add photo";
+    b.onclick = () => $("file").click(); $("grid").append(b);
+  }
+}
+function changed() {
+  dirty = true;
+  const over = Object.entries(LIMITS).some(([k, n]) => $(k).textContent.trim().length > n);
+  $("publish").disabled = over;
+  status(over ? "Too long to publish" : "Unsaved changes");
+}
+
+// ---- sign in --------------------------------------------------------------
+async function onCredential(resp) {
+  const r = await fetch(API + "/me", { headers: { Authorization: "Bearer " + resp.credential } });
+  const d = await r.json();
+  if (!r.ok) { status("Not an editor"); log("refused: " + d.error); return; }
+  token = resp.credential;
+  log("signed in as " + d.email + " (checked by the Worker)");
+  $("signin").hidden = true; status("Tap anything to edit");
+  for (const k of Object.keys(LIMITS)) {
+    const el = $(k); el.contentEditable = "plaintext-only";
+    if (el.contentEditable !== "plaintext-only") el.contentEditable = "true";
+    el.oninput = changed;
+    el.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); el.blur(); } };
+  }
+  drawGrid();
+}
+
+// ---- photo: shrink in the browser (the Worker cleans it again) -------------
+$("file").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const bmp = await createImageBitmap(f, { imageOrientation: "from-image" });
+  const s = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  let blob = await new Promise(r => c.toBlob(r, "image/webp", 0.8));
+  if (!blob || blob.type !== "image/webp") blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.8));
+  newPhoto = { blob, name: (f.name || "photo").replace(/\.[^.]+$/, "") };
+  log(`photo ${Math.round(f.size / 1024)} KB → ${Math.round(blob.size / 1024)} KB ${blob.type}, ${c.width}×${c.height}`);
+  drawGrid(); changed();
+};
+
+// ---- publish ----------------------------------------------------------------
+$("publish").onclick = async () => {
+  $("publish").disabled = true; status("Publishing…");
+  const t0 = performance.now();
+  const next = structuredClone(content);
+  next.hero.lead = $("lead").textContent.trim();
+  next.hero.underlined = $("underlined").textContent.trim();
+  const body = { content: next };
+  if (newPhoto) {
+    const buf = new Uint8Array(await newPhoto.blob.arrayBuffer()); let bin = "";
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    body.photo = { base64: btoa(bin), name: newPhoto.name, alt: "Photo added in the editor" };
+  }
+  const r = await fetch(API + "/save", { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) { status("Couldn't publish"); log("save failed: " + d.error); $("publish").disabled = false; return; }
+  log(`saved ${d.commit.slice(0, 7)} in ${Math.round(performance.now() - t0)} ms: ` + d.files.map(f => f.path + (f.stripped?.length ? " (stripped " + f.stripped.join(",") + ")" : "")).join(", "));
+  status("Saved. Going live…"); dirty = false;
+  const t1 = performance.now();
+  for (let i = 0; i < 60; i++) {
+    await new Promise(res => setTimeout(res, 4000));
+    const s = await (await fetch(API + "/status?commit=" + d.commit, { headers: { Authorization: "Bearer " + token } })).json();
+    if (s.live) {
+      const secs = Math.round((performance.now() - t1) / 1000);
+      status("Live"); log(`live on the site ${secs} s after saving`);
+      newPhoto = null; await load(); return;
+    }
+  }
+  status("Saved, still going live"); log("not live after 4 minutes");
+};
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+window.addEventListener("load", () => {
+  google.accounts.id.initialize({ client_id: CLIENT_ID, callback: onCredential, ux_mode: "popup", use_fedcm_for_button: true });
+  google.accounts.id.renderButton($("signin"), { theme: "filled_blue", size: "large", shape: "pill", text: "signin_with" });
+});
+load().then(() => log("page loaded; content.json read fresh"));
+</script>
+</body>
+</html>
