@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex,nofollow" />
+<title>Blueprint editor sandbox</title>
+<style>
+  :root { --ink:#16332D; --soft:#3f5751; --paper:#EEF0E8; --accent:#E07A5F; --bp:#1f4e9c; --bp-ink:#0b2545; --bp-pale:#9CC4FF; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--paper); color:var(--ink); }
+  /* The Blueprint bar */
+  .bp-bar { position:sticky; top:0; z-index:10; display:flex; align-items:center; gap:10px; padding:10px 14px;
+    padding-top:calc(10px + env(safe-area-inset-top)); background:var(--bp-ink); color:#fff; font-size:14px; }
+  .bp-mark { width:22px; height:22px; border:1.5px solid var(--bp-pale); border-radius:4px; display:grid; place-items:center; color:var(--bp-pale); font-weight:500; }
+  .bp-bar .grow { flex:1; }
+  .bp-bar #status { color:#A6BDDC; font-size:13px; }
+  .bp-bar button { font:inherit; font-weight:500; border:0; border-radius:8px; padding:8px 14px; background:var(--bp-pale); color:var(--bp-ink); }
+  /* Editable regions: outlined on hover (mouse) or always, faintly (touch) */
+  [data-edit] { outline:1.5px dashed transparent; outline-offset:4px; border-radius:4px; cursor:text; }
+  @media (hover:hover) { main:hover [data-edit] { outline-color:rgba(31,78,156,.3); } [data-edit]:hover { outline-color:var(--bp); } }
+  @media (hover:none) { [data-edit] { outline-color:rgba(31,78,156,.3); } }
+  [data-edit]:focus, [data-edit].active { outline:2px solid var(--bp); }
+  [data-edit].over { outline-color:#b3261e !important; }
+  main { padding:28px 20px 40px; max-width:1100px; margin:0 auto; }
+  .hero { display:grid; gap:28px; align-items:center; }
+  @media (min-width:760px) { .hero { grid-template-columns:1.3fr 1fr; } }
+  .eyebrow { font-size:12px; letter-spacing:.12em; font-weight:600; color:var(--soft); margin:0 0 14px; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-weight:500; font-size:clamp(2.6rem,7vw,5.4rem); line-height:1; letter-spacing:-.02em; margin:0; }
+  .u { white-space:nowrap; border-bottom:.08em solid var(--accent); }
+  .lead { font-size:18px; line-height:1.6; color:var(--soft); max-width:44ch; margin:22px 0 0; }
+  .count { font:12px ui-monospace, monospace; color:var(--soft); min-height:16px; margin-top:10px; }
+  .count.over { color:#b3261e; }
+  .photo { position:relative; cursor:pointer; }
+  .photo img { display:block; width:100%; aspect-ratio:4/5; object-fit:cover; border-radius:999px 999px 0 0; background:#c9d3cc; }
+  .sheet { display:none; margin-top:10px; background:#fff; border:1px solid #c7d3e8; border-radius:12px; padding:12px; color:var(--bp-ink); }
+  .sheet.open { display:block; }
+  .sheet label { font-size:13px; display:block; margin:10px 0 4px; }
+  .sheet input[type=text] { width:100%; font-size:16px; padding:8px; border:1px solid #c7d3e8; border-radius:8px; }
+  .sheet .row { display:flex; gap:8px; }
+  .sheet .row > * { flex:1; }
+  .btn { font:inherit; font-size:15px; padding:10px; border-radius:8px; border:1px solid #c7d3e8; background:#fff; color:var(--bp-ink); text-align:center; }
+  .gallery { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:10px; margin-top:34px; }
+  .gallery img, .gallery .add { width:100%; aspect-ratio:1; object-fit:cover; border-radius:12px; }
+  .gallery .add { border:1.5px dashed var(--bp); color:var(--bp); background:transparent; display:grid; place-items:center; font-size:15px; }
+  .log { margin-top:40px; font:12px/1.5 ui-monospace, monospace; background:#fff; border:1px solid #d5dbd2; border-radius:10px; padding:12px; white-space:pre-wrap; word-break:break-word; }
+  .hidden-input { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+</style>
+</head>
+<body>
+<div class="bp-bar" role="toolbar" aria-label="Blueprint editor">
+  <span class="bp-mark" aria-hidden="true">B</span><span>Blueprint.</span>
+  <span class="grow"></span>
+  <span id="status">No changes</span>
+  <button id="publish" type="button">Publish</button>
+</div>
+
+<main>
+  <section class="hero">
+    <div>
+      <p class="eyebrow">BLUEPRINT EDITOR · TEST PAGE</p>
+      <h1><span data-edit="hero.lead" data-max="30" contenteditable="plaintext-only" aria-label="Big heading, first words">Tap any words</span>
+        <span class="u" data-edit="hero.underlined" data-max="16" contenteditable="plaintext-only" aria-label="Big heading, underlined words">to change them.</span></h1>
+      <div class="count" id="count" aria-live="polite"></div>
+      <p class="lead" data-edit="hero.intro" data-max="240" data-multiline contenteditable="plaintext-only" aria-label="Introduction">A test page for the Blueprint editor. Nothing on it is a real business, and changes made here only test the editor.</p>
+    </div>
+    <div>
+      <div class="photo" data-edit="photos.hero" tabindex="0" role="button" aria-label="Your photo. Tap to change it.">
+        <img id="heroImg" alt="Test photo" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 5'%3E%3Crect width='4' height='5' fill='%23c9d3cc'/%3E%3C/svg%3E" />
+      </div>
+      <div class="sheet" id="sheet" aria-label="Photo options">
+        <div class="row">
+          <label class="btn" for="heroFile" style="margin:0">Replace photo</label>
+          <button class="btn" id="focusBtn" type="button">Move focus</button>
+        </div>
+        <input class="hidden-input" id="heroFile" type="file" accept="image/*" />
+        <label for="alt">Describe the photo</label>
+        <input id="alt" type="text" value="Test photo" />
+        <button class="btn" id="done" type="button" style="width:100%;margin-top:10px">Done</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="gallery" id="gallery" aria-label="Your gallery">
+    <label class="add" for="galFile">+ Add photo</label>
+  </div>
+  <input class="hidden-input" id="galFile" type="file" accept="image/*" multiple />
+
+  <div class="log" id="log" aria-label="Spike results"></div>
+</main>
+
+<script>
+// ---- results log (read by Claude in each browser) --------------------------
+const results = { ua: navigator.userAgent, plaintextOnly: null, events: [], photos: [] };
+window.spikeResults = results;
+const logEl = document.getElementById("log");
+function log(msg) { results.events.push(msg); render(); }
+function render() {
+  logEl.textContent = "SPIKE RESULTS\n" + JSON.stringify({ ...results, events: results.events.slice(-12) }, null, 1);
+}
+
+// ---- editable text ---------------------------------------------------------
+// Does this browser honour plaintext-only? (Firefox before 2024 doesn't.)
+const probe = document.createElement("div");
+probe.contentEditable = "plaintext-only";
+results.plaintextOnly = probe.contentEditable === "plaintext-only";
+if (!results.plaintextOnly) document.querySelectorAll("[contenteditable]").forEach(el => el.contentEditable = "true");
+
+const state = {};
+const dirty = new Set();
+const original = {};
+const statusEl = document.getElementById("status");
+const countEl = document.getElementById("count");
+// Count changed fields, not keystrokes; typing a field back to how it was clears it
+function mark(key, value) { (original[key] === value) ? dirty.delete(key) : dirty.add(key); setStatus(); }
+function setStatus() { const n = dirty.size; statusEl.textContent = n ? `${n} unsaved change${n > 1 ? "s" : ""}` : "No changes"; }
+
+document.querySelectorAll("[contenteditable]").forEach(el => {
+  const key = el.dataset.edit, max = +el.dataset.max;
+  state[key] = original[key] = el.textContent.trim();
+  const check = () => {
+    const len = el.textContent.length;
+    el.classList.toggle("over", len > max);
+    countEl.textContent = `${el.getAttribute("aria-label")}: ${len} / ${max}`;
+    countEl.classList.toggle("over", len > max);
+  };
+  el.addEventListener("focus", check);
+  el.addEventListener("blur", () => { countEl.textContent = ""; });
+  el.addEventListener("input", () => {
+    // Collapse anything that isn't plain text (a pasted line break, an nbsp)
+    const clean = el.textContent.replace(/\s+/g, " ");
+    if (!el.hasAttribute("data-multiline") && el.innerHTML.includes("<")) { el.textContent = clean; placeCaretAtEnd(el); log(`${key}: stripped markup`); }
+    state[key] = clean.trim();
+    mark(key, state[key]); check();
+  });
+  // One-line fields: Enter means "done", never a new line
+  el.addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); el.blur(); log(`${key}: Enter blocked, field closed`); }
+  });
+  // Paste: plain text only, whatever the browser does by default
+  el.addEventListener("paste", e => {
+    e.preventDefault();
+    const text = (e.clipboardData || window.clipboardData).getData("text/plain").replace(/\s+/g, " ");
+    document.execCommand("insertText", false, text);
+    log(`${key}: pasted ${text.length} chars as plain text`);
+  });
+});
+function placeCaretAtEnd(el) {
+  const r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+
+// ---- photo: shrink in the browser -----------------------------------------
+// List the EXIF tags in a JPEG's first Exif block (IFD0 + whether a GPS block
+// exists), so we can see exactly what survives re-encoding. false = no EXIF.
+function exifTags(a) {
+  for (let i = 2; i < a.length - 10; ) {
+    if (a[i] !== 0xFF) break;
+    const marker = a[i + 1], len = (a[i + 2] << 8) | a[i + 3];
+    if (marker === 0xE1 && String.fromCharCode(a[i+4],a[i+5],a[i+6],a[i+7]) === "Exif") {
+      const t = i + 10, le = a[t] === 0x49;
+      const u16 = o => le ? a[t+o] | (a[t+o+1] << 8) : (a[t+o] << 8) | a[t+o+1];
+      const u32 = o => le ? (a[t+o] | (a[t+o+1]<<8) | (a[t+o+2]<<16) | (a[t+o+3]<<24)) >>> 0 : ((a[t+o]<<24) | (a[t+o+1]<<16) | (a[t+o+2]<<8) | a[t+o+3]) >>> 0;
+      const ifd = u32(4), n = u16(ifd), tags = [];
+      for (let k = 0; k < n; k++) tags.push("0x" + u16(ifd + 2 + k * 12).toString(16));
+      return { tags, gps: tags.includes("0x8825"), orientation: tags.includes("0x112") };
+    }
+    if (marker === 0xDA) break;
+    i += 2 + len;
+  }
+  return false;
+}
+const MAX = 1600, QUALITY = 0.82;
+let webpSupport = null;
+async function canEncodeWebp() {
+  if (webpSupport !== null) return webpSupport;
+  const c = document.createElement("canvas"); c.width = c.height = 2;
+  const b = await new Promise(r => c.toBlob(r, "image/webp", 0.8));
+  return (webpSupport = !!b && b.type === "image/webp");
+}
+async function shrink(file) {
+  const t0 = performance.now();
+  // from-image applies the phone's rotation flag, so the pixels come out upright
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const scale = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bmp, 0, 0, w, h);
+  const type = (await canEncodeWebp()) ? "image/webp" : "image/jpeg";
+  const blob = await new Promise(r => c.toBlob(r, type, QUALITY));
+  const head = new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
+  const inHead = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
+  const hasExif = a => exifTags(a);
+  const r = {
+    in: { type: file.type || "(none)", kb: Math.round(file.size / 1024), w: bmp.width, h: bmp.height, exif: hasExif(inHead) },
+    out: { type: blob.type, kb: Math.round(blob.size / 1024), w, h, exif: hasExif(head) },
+    ms: Math.round(performance.now() - t0),
+  };
+  results.photos.push(r); render();
+  return blob;
+}
+
+const sheet = document.getElementById("sheet");
+const photo = document.querySelector(".photo");
+const heroImg = document.getElementById("heroImg");
+photo.addEventListener("click", () => { sheet.classList.add("open"); photo.classList.add("active"); log("photo: sheet opened"); });
+document.getElementById("done").addEventListener("click", () => { sheet.classList.remove("open"); photo.classList.remove("active"); focusMode = false; });
+document.getElementById("heroFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const blob = await shrink(f);
+    heroImg.src = URL.createObjectURL(blob);
+    state["photos.hero"] = { file: "pending-upload", type: blob.type };
+    mark("photos.hero", blob);
+  } catch (err) { log("photo error: " + err.message); }
+});
+original["photos.hero.alt"] = document.getElementById("alt").value;
+document.getElementById("alt").addEventListener("input", e => { heroImg.alt = e.target.value; state["photos.hero.alt"] = e.target.value; mark("photos.hero.alt", e.target.value); });
+
+// Move focus: tap the photo where the important part is
+let focusMode = false;
+document.getElementById("focusBtn").addEventListener("click", () => { focusMode = true; log("photo: tap where the crop should centre"); });
+heroImg.addEventListener("click", e => {
+  if (!focusMode) return;
+  e.stopPropagation();
+  const r = heroImg.getBoundingClientRect();
+  const x = Math.round(((e.clientX - r.left) / r.width) * 100), y = Math.round(((e.clientY - r.top) / r.height) * 100);
+  heroImg.style.objectPosition = `${x}% ${y}%`;
+  state["photos.hero.focus"] = `${x}% ${y}%`;
+  mark("photos.hero.focus", state["photos.hero.focus"]); log(`photo: focus ${x}% ${y}%`);
+});
+
+// ---- gallery --------------------------------------------------------------
+document.getElementById("galFile").addEventListener("change", async e => {
+  for (const f of e.target.files) {
+    try {
+      const blob = await shrink(f);
+      const img = document.createElement("img"); img.src = URL.createObjectURL(blob); img.alt = "";
+      document.getElementById("gallery").insertBefore(img, document.querySelector(".gallery .add"));
+      mark("gallery:" + Math.random(), blob);
+    } catch (err) { log("gallery error: " + err.message); }
+  }
+});
+
+// ---- unsaved-changes guard + publish ---------------------------------------
+addEventListener("beforeunload", e => { if (dirty.size) { e.preventDefault(); e.returnValue = ""; } });
+document.getElementById("publish").addEventListener("click", () => {
+  const over = [...document.querySelectorAll("[data-edit].over")];
+  if (over.length) { statusEl.textContent = "Shorten the red part first"; over[0].focus(); log("publish: blocked by length"); return; }
+  log("publish: would save " + JSON.stringify(state));
+  for (const k of dirty) original[k] = state[k];
+  dirty.clear(); statusEl.textContent = "Saved (spike: nothing sent)";
+});
+
+render();
+</script>
+</body>
+</html>

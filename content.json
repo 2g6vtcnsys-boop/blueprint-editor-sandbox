@@ -1,0 +1,4 @@
+{
+  "hero": { "lead": "Tap any words", "underlined": "saved twice." },
+  "gallery": [ { "src": "uploads/gallery-test.jpg", "alt": "Test photo" } ]
+}
